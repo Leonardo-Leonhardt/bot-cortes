@@ -5,8 +5,8 @@ from datetime import datetime, timedelta, timezone
 
 # --- CONFIGURAÇÕES ---
 # Coloque o nome de usuário exato dos canais que você quer monitorar
-CANAIS_TWITCH = ["gaules", "alanzoka", "loud_coringa"]
-CANAIS_KICK = ["westcol", "xqc", "adinross"]
+CANAIS_TWITCH = ["alanzoka"]
+CANAIS_KICK = ["DavyJones", "Coringa"]
 
 MINIMO_VIEWS = 500  # Só pega clipes que já tiveram um mínimo de visualizações
 PASTA_SAIDA = "cortes_prontos"
