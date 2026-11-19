@@ -23,16 +23,7 @@ jobs:
       - name: Instalar FFmpeg e bibliotecas
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
-          pip install -r requirements.txt
-          playwright install chromium --with-deps
-
-      - name: Criar arquivo de cookies do TikTok
-        env:
-          TIKTOK_COOKIES: ${{ secrets.TIKTOK_COOKIES }}
-        run: |
-          if [ -n "$TIKTOK_COOKIES" ]; then
-            printf "%s\n" "$TIKTOK_COOKIES" > cookies.txt
-          fi
+          pip install --upgrade -r requirements.txt
 
       - name: Executar script de cortes
         env:
@@ -41,13 +32,11 @@ jobs:
           YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
           YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
           YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          TIKTOK_CLIENT_KEY: ${{ secrets.TIKTOK_CLIENT_KEY }}
+          TIKTOK_CLIENT_SECRET: ${{ secrets.TIKTOK_CLIENT_SECRET }}
+          TIKTOK_REFRESH_TOKEN: ${{ secrets.TIKTOK_REFRESH_TOKEN }}
         run: |
           python main.py
-
-      - name: Remover arquivo temporário de cookies
-        if: always()
-        run: |
-          rm -f cookies.txt
 
       - name: Salvar histórico de clipes processados
         run: |
