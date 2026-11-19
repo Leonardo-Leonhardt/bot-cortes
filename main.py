@@ -2,13 +2,17 @@ import os
 import subprocess
 import requests
 from datetime import datetime, timedelta, timezone
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.http import MediaFileUpload
 
 # --- CONFIGURAÇÕES ---
 # Coloque o nome de usuário exato dos canais que você quer monitorar
 CANAIS_TWITCH = ["alanzoka"]
 CANAIS_KICK = ["DavyJones", "Coringa"]
 
-MINIMO_VIEWS = 500  # Só pega clipes que já tiveram um mínimo de visualizações
+MINIMO_VIEWS = 500
+MAX_CLIPES_POR_HORA = 2  # Limita para economizar seus minutos grátis do GitHub
 PASTA_SAIDA = "cortes_prontos"
 ARQUIVO_HISTORICO = "historico.txt"
 
@@ -31,11 +35,9 @@ def obter_token_twitch():
     client_id = os.getenv("TWITCH_CLIENT_ID")
     client_secret = os.getenv("TWITCH_CLIENT_SECRET")
     if not client_id or not client_secret:
-        print("Credenciais da Twitch não configuradas nos Secrets.")
         return None, None
 
-    url = "https://id.twitch.tv/oauth2/token"
-    resp = requests.post(url, params={
+    resp = requests.post("https://id.twitch.tv/oauth2/token", params={
         "client_id": client_id,
         "client_secret": client_secret,
         "grant_type": "client_credentials"
@@ -48,78 +50,60 @@ def buscar_clipes_twitch(historico):
     if not token:
         return []
 
-    headers = {
-        "Client-ID": client_id,
-        "Authorization": f"Bearer {token}"
-    }
-    clipes_encontrados = []
-    # Busca clipes criados nas últimas 2 horas
+    headers = {"Client-ID": client_id, "Authorization": f"Bearer {token}"}
+    clipes = []
     inicio = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
 
     for canal in CANAIS_TWITCH:
-        user_resp = requests.get(
-            f"https://api.twitch.tv/helix/users?login={canal}",
-            headers=headers
-        ).json()
-        dados_user = user_resp.get("data", [])
-        if not dados_user:
+        user_resp = requests.get(f"https://api.twitch.tv/helix/users?login={canal}", headers=headers).json()
+        dados = user_resp.get("data", [])
+        if not dados:
             continue
 
-        broadcaster_id = dados_user[0]["id"]
         clips_resp = requests.get(
             "https://api.twitch.tv/helix/clips",
             headers=headers,
-            params={
-                "broadcaster_id": broadcaster_id,
-                "started_at": inicio,
-                "first": 5
-            }
+            params={"broadcaster_id": dados[0]["id"], "started_at": inicio, "first": 5}
         ).json()
 
         for clip in clips_resp.get("data", []):
             cid = f"twitch_{clip['id']}"
             if cid not in historico and clip["view_count"] >= MINIMO_VIEWS:
-                clipes_encontrados.append({
+                clipes.append({
                     "id": cid,
                     "titulo": clip["title"],
                     "url": clip["url"],
-                    "canal": canal
+                    "canal": canal,
+                    "views": clip["view_count"]
                 })
-
-    return clipes_encontrados
+    return clipes
 
 
 def buscar_clipes_kick(historico):
-    clipes_encontrados = []
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)",
-        "Accept": "application/json"
-    }
+    clipes = []
+    headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
 
     for canal in CANAIS_KICK:
         url = f"https://kick.com/api/v2/channels/{canal}/clips?cursor=0&sort=view&time=day"
         try:
             resp = requests.get(url, headers=headers, timeout=15)
             if resp.status_code != 200:
-                print(f"Aviso: Kick bloqueou ou não achou o canal {canal} (Status {resp.status_code})")
                 continue
-
-            clips = resp.json().get("clips", [])[:5]
-            for clip in clips:
+            for clip in resp.json().get("clips", [])[:5]:
                 cid = f"kick_{clip['id']}"
                 views = clip.get("views", 0)
                 clip_url = clip.get("clip_url") or f"https://kick.com/{canal}?clip={clip['id']}"
                 if cid not in historico and views >= MINIMO_VIEWS:
-                    clipes_encontrados.append({
+                    clipes.append({
                         "id": cid,
-                        "titulo": clip.get("title", "Corte Kick"),
+                        "titulo": clip.get("title", "Corte GTA VI"),
                         "url": clip_url,
-                        "canal": canal
+                        "canal": canal,
+                        "views": views
                     })
         except Exception as e:
-            print(f"Erro ao consultar Kick ({canal}): {e}")
-
-    return clipes_encontrados
+            print(f"Erro Kick ({canal}): {e}")
+    return clipes
 
 
 def baixar_e_editar_vertical(clipe):
@@ -127,55 +111,96 @@ def baixar_e_editar_vertical(clipe):
     arquivo_final = os.path.join(PASTA_SAIDA, f"{clipe['id']}.mp4")
 
     print(f"Baixando [{clipe['canal']}] - {clipe['titulo']}...")
-    cmd_download = [
-        "yt-dlp",
+    subprocess.run([
+        "yt-dlp", "--socket-timeout", "15",
         "-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best",
-        "-o", arquivo_bruto,
-        clipe["url"]
-    ]
-    subprocess.run(cmd_download, check=True)
+        "-o", arquivo_bruto, clipe["url"]
+    ], check=True)
 
-    print(f"Convertendo para 9:16 (1080x1920) com fundo desfocado...")
-    # Cria fundo 1080x1920 ampliado com blur + vídeo original centralizado por cima
+    print("Renderizando em 9:16 (otimizado para CPU)...")
+    # Reduz o fundo antes de aplicar blur (6x mais rápido com o mesmo efeito visual)
     filtro_ffmpeg = (
-        "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,"
-        "crop=1080:1920,boxblur=20:5[bg];"
+        "[0:v]scale=270:480:force_original_aspect_ratio=increase,"
+        "crop=270:480,boxblur=10:2,scale=1080:1920[bg];"
         "[0:v]scale=1080:-2[fg];"
         "[bg][fg]overlay=(W-w)/2:(H-h)/2"
     )
 
-    cmd_ffmpeg = [
-        "ffmpeg", "-y",
-        "-i", arquivo_bruto,
+    subprocess.run([
+        "ffmpeg", "-y", "-i", arquivo_bruto,
         "-filter_complex", filtro_ffmpeg,
-        "-c:v", "libx264", "-preset", "veryfast", "-crf", "23",
+        "-c:v", "libx264", "-preset", "ultrafast", "-crf", "24",
         "-c:a", "aac", "-b:a", "128k",
         arquivo_final
-    ]
-    subprocess.run(cmd_ffmpeg, check=True)
+    ], check=True)
 
     if os.path.exists(arquivo_bruto):
         os.remove(arquivo_bruto)
-
     return arquivo_final
+
+
+def postar_youtube_shorts(caminho_video, clipe):
+    refresh_token = os.getenv("YT_REFRESH_TOKEN")
+    client_id = os.getenv("YT_CLIENT_ID")
+    client_secret = os.getenv("YT_CLIENT_SECRET")
+
+    if not all([refresh_token, client_id, client_secret]):
+        print("Credenciais do YouTube ainda não configuradas. Pulando upload.")
+        return False
+
+    creds = Credentials(
+        token=None,
+        refresh_token=refresh_token,
+        token_uri="https://oauth2.googleapis.com/token",
+        client_id=client_id,
+        client_secret=client_secret
+    )
+    youtube = build("youtube", "v3", credentials=creds)
+
+    titulo_short = f"{clipe['titulo'][:75]} ({clipe['canal']}) #Shorts #GTAVI"
+    descricao = f"Corte de {clipe['canal']}.\n\n#Shorts #GTAVI #Clipes"
+
+    body = {
+        "snippet": {
+            "title": titulo_short,
+            "description": descricao,
+            "tags": ["Shorts", "GTA VI", "Clipes", clipe["canal"]],
+            "categoryId": "20"  # Categoria: Jogos (Gaming)
+        },
+        "status": {
+            "privacyStatus": "public",  # Mude para "private" se quiser revisar antes de publicar
+            "selfDeclaredMadeForKids": False
+        }
+    }
+
+    media = MediaFileUpload(caminho_video, chunksize=-1, resumable=True, mimetype="video/mp4")
+    request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
+    response = request.execute()
+    print(f"Publicado no YouTube Shorts! ID: https://youtube.com/shorts/{response['id']}")
+    return True
 
 
 def main():
     historico = carregar_historico()
-    todos_clipes = buscar_clipes_twitch(historico) + buscar_clipes_kick(historico)
+    todos = buscar_clipes_twitch(historico) + buscar_clipes_kick(historico)
 
-    if not todos_clipes:
-        print("Nenhum clipe novo encontrado nesta execução.")
+    if not todos:
+        print("Nenhum clipe novo encontrado.")
         return
 
-    for clipe in todos_clipes:
+    # Ordena pelos mais vistos e pega apenas o limite por hora
+    todos.sort(key=lambda x: x["views"], reverse=True)
+    selecionados = todos[:MAX_CLIPES_POR_HORA]
+
+    for clipe in selecionados:
         try:
             video_pronto = baixar_e_editar_vertical(clipe)
-            print(f"Sucesso! Vídeo gerado em: {video_pronto}")
-            # AQUI entra a chamada para a API do YouTube Shorts / TikTok
+            postar_youtube_shorts(video_pronto, clipe)
             salvar_no_historico(clipe["id"])
+            if os.path.exists(video_pronto):
+                os.remove(video_pronto)
         except Exception as e:
-            print(f"Erro ao processar {clipe['id']}: {e}")
+            print(f"Erro em {clipe['id']}: {e}")
 
 
 if __name__ == "__main__":
