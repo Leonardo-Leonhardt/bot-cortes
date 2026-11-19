@@ -2,3 +2,5 @@ requests
 yt-dlp
 google-api-python-client
 google-auth-oauthlib
+tiktok-video-uploader
+playwright
