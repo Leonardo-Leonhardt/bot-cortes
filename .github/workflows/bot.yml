@@ -2,34 +2,27 @@ name: Bot de Cortes Twitch e Kick
 
 on:
   schedule:
-    # Roda automaticamente no minuto 0 de cada hora (UTC)
-    - cron: '0 * * * *'
-  workflow_dispatch: # Permite testar clicando em "Run workflow" manualmente
+    - cron: '45 * * * *'
+  workflow_dispatch:
 
 permissions:
-  contents: write # Necessário para atualizar o historico.txt
+  contents: write
 
 jobs:
   processar-cortes:
     runs-on: ubuntu-latest
-
     steps:
       - name: Baixar código do repositório
         uses: actions/checkout@v4
 
-      - name: Configurar Python 3.11
+      - name: Configurar Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
-      - name: Instalar FFmpeg
+      - name: Instalar FFmpeg e bibliotecas
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-
-      - name: Instalar dependências Python
-        run: |
-          pip install --upgrade pip
+          sudo apt-get update && sudo apt-get install -y ffmpeg
           pip install -r requirements.txt
 
       - name: Executar script de cortes
@@ -47,5 +40,5 @@ jobs:
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
           git add historico.txt
-          git commit -m "Atualiza histórico de clipes" || echo "Sem novos clipes"
+          git commit -m "Atualiza histórico de clipes" || exit 0
           git push
