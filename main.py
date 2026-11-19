@@ -9,8 +9,8 @@ from googleapiclient.http import MediaFileUpload
 # ==========================================
 # CONFIGURAÇÕES GERAIS
 # ==========================================
-CANAIS_TWITCH = ["alanzoka", "gaules", "loud_coringa", "paulinholol"]
-CANAIS_KICK = ["davyjones", "jonvlogs"]
+CANAIS_TWITCH = ["alanzoka", "galaxyyk", "mrfalll", "lacteameufii"]
+CANAIS_KICK = ["davyjones", "coringa", "gabepeixe", "bistecone", "brabox", "gaules"]
 
 MINIMO_VIEWS = 100
 MAX_CLIPES_POR_HORA = 2
