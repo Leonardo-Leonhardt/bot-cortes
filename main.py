@@ -174,8 +174,8 @@ def baixar_e_editar_clipe(clipe):
 
     filtro_ffmpeg = (
         "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,"
-        "crop=1080:1920,boxblur=20:10[bg];"
-        "[0:v]scale=1080:-2[fg];"
+        "crop=1080:1920,boxblur=24:12,eq=brightness=-0.04:saturation=1.05[bg];"
+        "[0:v]scale=1080:-2,unsharp=3:3:0.5:3:3:0.0[fg];"
         "[bg][fg]overlay=(W-w)/2:(H-h)/2"
     )
 
@@ -189,9 +189,9 @@ def baixar_e_editar_clipe(clipe):
         "-c:v",
         "libx264",
         "-preset",
-        "fast",
+        "medium",
         "-crf",
-        "23",
+        "20",
         "-c:a",
         "aac",
         "-b:a",
