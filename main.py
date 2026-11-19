@@ -6,12 +6,92 @@ import requests
 # ==========================================
 # CONFIGURAÇÕES GERAIS
 # ==========================================
-CANAIS_TWITCH = ["alanzoka", "gaules", "loud_coringa", "paulinholol"]
-CANAIS_KICK = ["gabepeixe", "bistecone", "brabox", "gaules"]
+CANAIS_TWITCH = ["alanzoka", "mount", "f0rsakenwow", "calango"]
+CANAIS_KICK = ["coringa", "gabepeixe", "bistecone", "gaules", "brabox"]
 
 MINIMO_VIEWS = 100
 MAX_CLIPES_POR_HORA = 4
 ARQUIVO_HISTORICO = "historico.txt"
+
+# Coordenadas proporcionais (0.0 a 1.0) baseadas nas capturas de cada streamer:
+# x, y = canto superior esquerdo do recorte no frame original
+# w, h = largura e altura do recorte no frame original
+# cam_w = largura da webcam na tela final 1080x1920
+# cam_bottom = distância da base da tela (1920px) até a base da webcam
+CONFIG_WEBCAM_CANAIS = {
+    "coringa": {
+        "x": 0.002,
+        "y": 0.125,
+        "w": 0.335,
+        "h": 0.265,
+        "cam_w": 580,
+        "cam_bottom": 210,
+    },
+    "gabepeixe": {
+        "x": 0.762,
+        "y": 0.012,
+        "w": 0.236,
+        "h": 0.280,
+        "cam_w": 520,
+        "cam_bottom": 220,
+    },
+    "bistecone": {
+        "x": 0.790,
+        "y": 0.140,
+        "w": 0.208,
+        "h": 0.228,
+        "cam_w": 520,
+        "cam_bottom": 220,
+    },
+    "gaules": {
+        "x": 0.782,
+        "y": 0.303,
+        "w": 0.215,
+        "h": 0.260,
+        "cam_w": 520,
+        "cam_bottom": 220,
+    },
+   "brabox": {
+        "x": 0.745,
+        "y": 0.185,
+        "w": 0.253,
+        "h": 0.235,
+        "cam_w": 540,
+        "cam_bottom": 220,
+    },
+    "alanzoka": {
+        "x": 0.772,
+        "y": 0.453,
+        "w": 0.226,
+        "h": 0.292,
+        "cam_w": 540,
+        "cam_bottom": 220,
+    },
+    "mount": {
+        "x": 0.002,
+        "y": 0.062,
+        "w": 0.228,
+        "h": 0.260,
+        "cam_w": 520,
+        "cam_bottom": 220,
+    },
+    "f0rsakenwow": {
+        "x": 0.762,
+        "y": 0.155,
+        "w": 0.236,
+        "h": 0.288,
+        "cam_w": 520,
+        "cam_bottom": 220,
+    },
+    "calango": {
+        "x": 0.720,
+        "y": 0.365,
+        "w": 0.278,
+        "h": 0.268,
+        "cam_w": 540,
+        "cam_bottom": 220,
+    },
+}
 
 
 def log(msg):
@@ -154,6 +234,36 @@ def buscar_clipes_kick(historico):
 
 
 # ==========================================
+# MONTAGEM DO FILTRO FFMPEG POR CANAL
+# ==========================================
+def montar_filtro_ffmpeg(canal):
+    base_bg = (
+        "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,"
+        "crop=1080:1920,boxblur=24:12,eq=brightness=-0.04:saturation=1.05[bg];"
+    )
+    base_fg = "[0:v]scale=1080:-2,unsharp=3:3:0.5:3:3:0.0[fg];"
+
+    cfg = CONFIG_WEBCAM_CANAIS.get(canal.lower())
+    if not cfg:
+        return f"{base_bg}{base_fg}[bg][fg]overlay=(W-w)/2:(H-h)/2"
+
+    crop_w = f"iw*{cfg['w']}"
+    crop_h = f"ih*{cfg['h']}"
+    crop_x = f"iw*{cfg['x']}"
+    crop_y = f"ih*{cfg['y']}"
+    cam_w = cfg["cam_w"]
+    cam_y = f"H-h-{cfg['cam_bottom']}"
+
+    cam_chain = (
+        f"[0:v]crop={crop_w}:{crop_h}:{crop_x}:{crop_y},"
+        f"scale={cam_w}:-2,unsharp=3:3:0.5:3:3:0.0[cam];"
+        f"[bg][fg]overlay=(W-w)/2:(H-h)/2-110[mid];"
+        f"[mid][cam]overlay=(W-w)/2:{cam_y}"
+    )
+    return f"{base_bg}{base_fg}{cam_chain}"
+
+
+# ==========================================
 # DOWNLOAD E EDIÇÃO VERTICAL (9:16)
 # ==========================================
 def baixar_e_editar_clipe(clipe):
@@ -172,12 +282,7 @@ def baixar_e_editar_clipe(clipe):
     ]
     subprocess.run(cmd_download, check=True)
 
-    filtro_ffmpeg = (
-        "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,"
-        "crop=1080:1920,boxblur=24:12,eq=brightness=-0.04:saturation=1.05[bg];"
-        "[0:v]scale=1080:-2,unsharp=3:3:0.5:3:3:0.0[fg];"
-        "[bg][fg]overlay=(W-w)/2:(H-h)/2"
-    )
+    filtro_ffmpeg = montar_filtro_ffmpeg(clipe["canal"])
 
     cmd_ffmpeg = [
         "ffmpeg",
