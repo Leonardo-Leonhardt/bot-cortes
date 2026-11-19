@@ -24,6 +24,15 @@ jobs:
         run: |
           sudo apt-get update && sudo apt-get install -y ffmpeg
           pip install -r requirements.txt
+          playwright install chromium --with-deps
+
+      - name: Criar arquivo de cookies do TikTok
+        env:
+          TIKTOK_COOKIES: ${{ secrets.TIKTOK_COOKIES }}
+        run: |
+          if [ -n "$TIKTOK_COOKIES" ]; then
+            printf "%s\n" "$TIKTOK_COOKIES" > cookies.txt
+          fi
 
       - name: Executar script de cortes
         env:
@@ -35,6 +44,11 @@ jobs:
         run: |
           python main.py
 
+      - name: Remover arquivo temporário de cookies
+        if: always()
+        run: |
+          rm -f cookies.txt
+
       - name: Salvar histórico de clipes processados
         run: |
           git config --local user.email "action@github.com"
@@ -42,15 +56,3 @@ jobs:
           git add historico.txt
           git commit -m "Atualiza histórico de clipes" || exit 0
           git push
-
-
-      - name: Criar cookies.txt do TikTok
-        env:
-          TIKTOK_COOKIES: ${{ secrets.TIKTOK_COOKIES }}
-        run: |
-          if [ -n "$TIKTOK_COOKIES" ]; then
-            echo "$TIKTOK_COOKIES" > cookies.txt
-          fi
-
-      - name: Executar bot
-        run: python main.py
