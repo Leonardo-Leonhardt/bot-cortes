@@ -10,7 +10,7 @@ CANAIS_TWITCH = ["alanzoka", "mount", "f0rsakenwow", "calango"]
 CANAIS_KICK = ["coringa", "gabepeixe", "bistecone", "gaules", "brabox"]
 
 MINIMO_VIEWS = 100
-MAX_CLIPES_POR_HORA = 4
+MAX_CLIPES_POR_HORA = 3
 ARQUIVO_HISTORICO = "historico.txt"
 
 # Coordenadas proporcionais (0.0 a 1.0) baseadas nas capturas de cada streamer:
