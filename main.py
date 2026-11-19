@@ -2,9 +2,6 @@ import os
 import subprocess
 from datetime import datetime, timedelta, timezone
 import requests
-from google.oauth2.credentials import Credentials
-from googleapiclient.discovery import build
-from googleapiclient.http import MediaFileUpload
 
 # ==========================================
 # CONFIGURAÇÕES GERAIS
@@ -13,7 +10,7 @@ CANAIS_TWITCH = ["alanzoka", "gaules", "loud_coringa", "paulinholol"]
 CANAIS_KICK = ["gabepeixe", "bistecone", "brabox", "gaules"]
 
 MINIMO_VIEWS = 100
-MAX_CLIPES_POR_HORA = 2
+MAX_CLIPES_POR_HORA = 4
 ARQUIVO_HISTORICO = "historico.txt"
 
 
@@ -212,175 +209,29 @@ def baixar_e_editar_clipe(clipe):
 
 
 # ==========================================
-# MONTAGEM DE TÍTULOS E LEGENDAS
-# ==========================================
-def montar_textos_clipe(clipe):
-    canal = clipe["canal"]
-    titulo_limpo = clipe["titulo"].strip()
-
-    titulo_yt = f"{titulo_limpo[:75]} | {canal} #Shorts"
-    desc_yt = f"{titulo_limpo} - Clipe de {canal}\n\n#Shorts #Clips #{canal} #Gaming"
-    legenda_tiktok = f"{titulo_limpo} | {canal} #cortes #clips #{canal} #gaming #viral"
-
-    return titulo_yt, desc_yt, legenda_tiktok
-
-
-# ==========================================
-# UPLOAD YOUTUBE SHORTS
-# ==========================================
-def postar_youtube_shorts(caminho_video, clipe):
-    client_id = os.getenv("YT_CLIENT_ID")
-    client_secret = os.getenv("YT_CLIENT_SECRET")
-    refresh_token = os.getenv("YT_REFRESH_TOKEN")
-
-    if not all([client_id, client_secret, refresh_token]):
-        log("YouTube: Secrets não configurados, pulando upload.")
-        return False
-
-    creds = Credentials(
-        token=None,
-        refresh_token=refresh_token,
-        token_uri="https://oauth2.googleapis.com/token",
-        client_id=client_id,
-        client_secret=client_secret,
-    )
-
-    youtube = build("youtube", "v3", credentials=creds)
-    titulo_short, desc_yt, _ = montar_textos_clipe(clipe)
-
-    body = {
-        "snippet": {
-            "title": titulo_short,
-            "description": desc_yt,
-            "tags": ["Shorts", "Clips", clipe["canal"], "Gaming"],
-            "categoryId": "20",
-        },
-        "status": {
-            "privacyStatus": "public",
-            "selfDeclaredMadeForKids": False,
-        },
-    }
-
-    media = MediaFileUpload(caminho_video, chunksize=-1, resumable=True, mimetype="video/mp4")
-    request = youtube.videos().insert(part="snippet,status", body=body, media_body=media)
-
-    response = None
-    while response is None:
-        _, response = request.next_chunk()
-
-    log(f"YouTube Shorts publicado! Video ID: {response.get('id')}")
-    return True
-
-
-# ==========================================
-# UPLOAD TIKTOK (RASCUNHO / SANDBOX)
-# ==========================================
-def obter_access_token_tiktok():
-    client_key = os.getenv("TIKTOK_CLIENT_KEY")
-    client_secret = os.getenv("TIKTOK_CLIENT_SECRET")
-    refresh_token = os.getenv("TIKTOK_REFRESH_TOKEN")
-
-    if not all([client_key, client_secret, refresh_token]):
-        log("TikTok: Secrets não configurados, pulando envio.")
-        return None
-
-    resp = requests.post(
-        "https://open.tiktokapis.com/v2/oauth/token/",
-        headers={"Content-Type": "application/x-www-form-urlencoded"},
-        data={
-            "client_key": client_key,
-            "client_secret": client_secret,
-            "grant_type": "refresh_token",
-            "refresh_token": refresh_token,
-        },
-        timeout=30,
-    )
-    dados = resp.json()
-    if "access_token" not in dados:
-        log(f"Erro ao renovar token do TikTok: {dados}")
-        return None
-
-    return dados["access_token"]
-
-
-def postar_rascunho_tiktok(caminho_video):
-    access_token = obter_access_token_tiktok()
-    if not access_token:
-        return False
-
-    tamanho_bytes = os.path.getsize(caminho_video)
-
-    init_resp = requests.post(
-        "https://open.tiktokapis.com/v2/post/publish/inbox/video/init/",
-        headers={
-            "Authorization": f"Bearer {access_token}",
-            "Content-Type": "application/json; charset=UTF-8",
-        },
-        json={
-            "source_info": {
-                "source": "FILE_UPLOAD",
-                "video_size": tamanho_bytes,
-                "chunk_size": tamanho_bytes,
-                "total_chunk_count": 1,
-            }
-        },
-        timeout=30,
-    )
-    init_dados = init_resp.json()
-
-    if init_dados.get("error", {}).get("code") != "ok":
-        log(f"Erro ao iniciar upload no TikTok: {init_dados}")
-        return False
-
-    upload_url = init_dados["data"]["upload_url"]
-    publish_id = init_dados["data"]["publish_id"]
-
-    with open(caminho_video, "rb") as arquivo:
-        video_bytes = arquivo.read()
-
-    upload_resp = requests.put(
-        upload_url,
-        headers={
-            "Content-Range": f"bytes 0-{tamanho_bytes - 1}/{tamanho_bytes}",
-            "Content-Type": "video/mp4",
-        },
-        data=video_bytes,
-        timeout=120,
-    )
-
-    if upload_resp.status_code in (200, 201, 204):
-        log(f"Enviado para rascunhos do TikTok! Publish ID: {publish_id}")
-        return True
-
-    log(f"Erro ao enviar bytes para o TikTok: {upload_resp.status_code} - {upload_resp.text}")
-    return False
-
-
-# ==========================================
-# ENVIO PARA TELEGRAM (VÍDEO + LEGENDAS)
+# ENVIO PARA TELEGRAM (1 VÍDEO + 1 LEGENDA)
 # ==========================================
 def enviar_telegram(caminho_video, clipe):
     bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
     chat_id = os.getenv("TELEGRAM_CHAT_ID")
 
     if not bot_token or not chat_id:
-        log("Telegram: Secrets não configurados, pulando envio.")
+        log("Telegram: Secrets TELEGRAM_BOT_TOKEN ou TELEGRAM_CHAT_ID não configurados.")
         return False
 
-    titulo_yt, desc_yt, legenda_tiktok = montar_textos_clipe(clipe)
+    canal = clipe["canal"]
+    titulo_limpo = clipe["titulo"].strip()
 
-    legenda_video = (
-        f"YouTube: {titulo_yt}\n"
-        f"Descrição YT: {desc_yt}\n"
-        f"TikTok: {legenda_tiktok}"
-    )[:1024]
+    # Se preferir só o título do TikTok, basta trocar essa linha por:
+    # legenda = f"TikTok: {titulo_limpo} | {canal} #cortes #clips #{canal}"
+    legenda = f"YouTube: {titulo_limpo[:75]} | {canal} #Shorts"
 
     with open(caminho_video, "rb") as f_video:
         resp_video = requests.post(
             f"https://api.telegram.org/bot{bot_token}/sendVideo",
             data={
                 "chat_id": chat_id,
-                "caption": legenda_video,
+                "caption": legenda[:1024],
                 "supports_streaming": "true",
             },
             files={"video": f_video},
@@ -391,28 +242,7 @@ def enviar_telegram(caminho_video, clipe):
         log(f"Erro ao enviar vídeo no Telegram: {resp_video.status_code} - {resp_video.text}")
         return False
 
-    # Mensagem extra de texto facilita copiar no PC ou celular sem abrir o player de vídeo
-    mensagem_copiar = (
-        f"Canal: {clipe['canal']} ({clipe['views']} views)\n\n"
-        f"YouTube: {titulo_yt}\n"
-        f"Descrição YT: {desc_yt}\n\n"
-        f"TikTok: {legenda_tiktok}"
-    )
-
-    resp_msg = requests.post(
-        f"https://api.telegram.org/bot{bot_token}/sendMessage",
-        data={
-            "chat_id": chat_id,
-            "text": mensagem_copiar,
-        },
-        timeout=30,
-    )
-
-    if resp_msg.status_code == 200:
-        log("Enviado para o Telegram (vídeo com legenda + texto para copiar)!")
-        return True
-
-    log(f"Aviso ao enviar mensagem no Telegram: {resp_msg.status_code} - {resp_msg.text}")
+    log("Enviado para o Telegram!")
     return True
 
 
@@ -437,31 +267,12 @@ def main():
     for clipe in selecionados:
         log(f"\nProcessando: [{clipe['canal']}] {clipe['titulo']} ({clipe['views']} views)")
         caminho_video = None
-        yt_ok = False
-        tt_ok = False
-        tg_ok = False
         try:
             caminho_video = baixar_e_editar_clipe(clipe)
-
-            try:
-                yt_ok = postar_youtube_shorts(caminho_video, clipe)
-            except Exception as e_yt:
-                log(f"Aviso YouTube em {clipe['id']}: {e_yt}")
-
-            try:
-                tt_ok = postar_rascunho_tiktok(caminho_video)
-            except Exception as e_tt:
-                log(f"Aviso TikTok em {clipe['id']}: {e_tt}")
-
-            try:
-                tg_ok = enviar_telegram(caminho_video, clipe)
-            except Exception as e_tg:
-                log(f"Aviso Telegram em {clipe['id']}: {e_tg}")
-
-            if yt_ok or tt_ok or tg_ok:
+            if enviar_telegram(caminho_video, clipe):
                 salvar_no_historico(clipe["id"])
         except Exception as e:
-            log(f"Falha ao baixar/editar {clipe['id']}: {e}")
+            log(f"Falha ao processar {clipe['id']}: {e}")
         finally:
             if caminho_video and os.path.exists(caminho_video):
                 os.remove(caminho_video)
