@@ -35,6 +35,7 @@ def obter_token_twitch():
     client_id = os.getenv("TWITCH_CLIENT_ID")
     client_secret = os.getenv("TWITCH_CLIENT_SECRET")
     if not client_id or not client_secret:
+        print("AVISO: TWITCH_CLIENT_ID ou TWITCH_CLIENT_SECRET não configurados nos Secrets.")
         return None, None
 
     resp = requests.post("https://id.twitch.tv/oauth2/token", params={
@@ -42,7 +43,11 @@ def obter_token_twitch():
         "client_secret": client_secret,
         "grant_type": "client_credentials"
     })
-    return resp.json().get("access_token"), client_id
+    dados = resp.json()
+    if "access_token" not in dados:
+        print(f"Erro ao obter token da Twitch: {dados}")
+        return None, None
+    return dados["access_token"], client_id
 
 
 def buscar_clipes_twitch(historico):
@@ -52,21 +57,25 @@ def buscar_clipes_twitch(historico):
 
     headers = {"Client-ID": client_id, "Authorization": f"Bearer {token}"}
     clipes = []
-    inicio = (datetime.now(timezone.utc) - timedelta(hours=2)).isoformat()
+    inicio = (datetime.now(timezone.utc) - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     for canal in CANAIS_TWITCH:
-        user_resp = requests.get(f"https://api.twitch.tv/helix/users?login={canal}", headers=headers).json()
+        user_resp = requests.get(f"https://api.twitch.tv/helix/users?login={canal.lower()}", headers=headers).json()
         dados = user_resp.get("data", [])
         if not dados:
+            print(f"Canal Twitch não encontrado: {canal}")
             continue
 
         clips_resp = requests.get(
             "https://api.twitch.tv/helix/clips",
             headers=headers,
-            params={"broadcaster_id": dados[0]["id"], "started_at": inicio, "first": 5}
+            params={"broadcaster_id": dados[0]["id"], "started_at": inicio, "first": 20}
         ).json()
 
-        for clip in clips_resp.get("data", []):
+        lista = clips_resp.get("data", [])
+        print(f"Twitch [{canal}]: {len(lista)} clipes encontrados nas últimas 24h.")
+
+        for clip in lista:
             cid = f"twitch_{clip['id']}"
             if cid not in historico and clip["view_count"] >= MINIMO_VIEWS:
                 clipes.append({
@@ -77,8 +86,6 @@ def buscar_clipes_twitch(historico):
                     "views": clip["view_count"]
                 })
     return clipes
-
-
 def buscar_clipes_kick(historico):
     clipes = []
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
