@@ -5,16 +5,18 @@ from datetime import datetime, timedelta, timezone
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
+from tiktok_video_uploader import TikTokUploader
 
 # --- CONFIGURAÇÕES ---
 # Coloque o nome de usuário exato dos canais que você quer monitorar
-CANAIS_TWITCH = ["alanzoka", "galaxyyk","mrfalll", "lacteameufii"]
-CANAIS_KICK = ["davyjones", "coringa", "gabepeixe","bistecone","brabox","gaules"]
+CANAIS_TWITCH = ["alanzoka", "galaxyyk", "mrfalll", "lacteameufii"]
+CANAIS_KICK = ["davyjones", "coringa", "gabepeixe", "bistecone", "brabox", "gaules"]
 
 MINIMO_VIEWS = 500
 MAX_CLIPES_POR_HORA = 2  # Limita para economizar seus minutos grátis do GitHub
 PASTA_SAIDA = "cortes_prontos"
 ARQUIVO_HISTORICO = "historico.txt"
+ARQUIVO_COOKIES_TIKTOK = "cookies.txt"
 
 os.makedirs(PASTA_SAIDA, exist_ok=True)
 
@@ -86,6 +88,8 @@ def buscar_clipes_twitch(historico):
                     "views": clip["view_count"]
                 })
     return clipes
+
+
 def buscar_clipes_kick(historico):
     clipes = []
     headers = {"User-Agent": "Mozilla/5.0", "Accept": "application/json"}
@@ -187,6 +191,27 @@ def postar_youtube_shorts(caminho_video, clipe):
     return True
 
 
+def postar_tiktok(caminho_video, clipe):
+    if not os.path.exists(ARQUIVO_COOKIES_TIKTOK):
+        print("Cookies do TikTok (cookies.txt) não encontrados. Pulando upload.")
+        return False
+
+    descricao = f"{clipe['titulo'][:90]} ({clipe['canal']}) #GTAVI #Clipes #FYP #{clipe['canal']}"
+
+    try:
+        uploader = TikTokUploader(cookies=ARQUIVO_COOKIES_TIKTOK, headless=True)
+        resultado = uploader.upload_video(
+            filename=caminho_video,
+            description=descricao,
+            visibility="everyone"  # Mude para "self" se quiser postar como privado
+        )
+        print(f"Publicado no TikTok! Resultado: {resultado}")
+        return True
+    except Exception as e:
+        print(f"Erro ao publicar no TikTok ({clipe['id']}): {e}")
+        return False
+
+
 def main():
     historico = carregar_historico()
     todos = buscar_clipes_twitch(historico) + buscar_clipes_kick(historico)
@@ -202,8 +227,12 @@ def main():
     for clipe in selecionados:
         try:
             video_pronto = baixar_e_editar_vertical(clipe)
-            postar_youtube_shorts(video_pronto, clipe)
-            salvar_no_historico(clipe["id"])
+            yt_ok = postar_youtube_shorts(video_pronto, clipe)
+            tt_ok = postar_tiktok(video_pronto, clipe)
+
+            if yt_ok or tt_ok:
+                salvar_no_historico(clipe["id"])
+
             if os.path.exists(video_pronto):
                 os.remove(video_pronto)
         except Exception as e:
