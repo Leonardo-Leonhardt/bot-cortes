@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
-from tiktok_video_uploader import TikTokUploader
+from playwright.sync_api import sync_playwright
 
 # --- CONFIGURAÇÕES ---
 # Coloque o nome de usuário exato dos canais que você quer monitorar
@@ -150,6 +150,32 @@ def baixar_e_editar_vertical(clipe):
     return arquivo_final
 
 
+def carregar_cookies_netscape(caminho_cookies):
+    cookies = []
+    with open(caminho_cookies, "r", encoding="utf-8", errors="ignore") as f:
+        for linha in f:
+            linha = linha.strip()
+            if not linha or linha.startswith("#"):
+                continue
+            partes = linha.split("\t")
+            if len(partes) < 7:
+                continue
+            dominio, _, path, secure, expires, nome, valor = partes[:7]
+            if nome.startswith("#HttpOnly_"):
+                nome = nome.replace("#HttpOnly_", "", 1)
+            cookie = {
+                "name": nome,
+                "value": valor,
+                "domain": dominio,
+                "path": path or "/",
+                "secure": secure.upper() == "TRUE",
+            }
+            if expires.isdigit() and int(expires) > 0:
+                cookie["expires"] = int(expires)
+            cookies.append(cookie)
+    return cookies
+
+
 def postar_youtube_shorts(caminho_video, clipe):
     refresh_token = os.getenv("YT_REFRESH_TOKEN")
     client_id = os.getenv("YT_CLIENT_ID")
@@ -196,17 +222,61 @@ def postar_tiktok(caminho_video, clipe):
         print("Cookies do TikTok (cookies.txt) não encontrados. Pulando upload.")
         return False
 
+    cookies = carregar_cookies_netscape(ARQUIVO_COOKIES_TIKTOK)
+    if not cookies:
+        print("Nenhum cookie válido encontrado em cookies.txt. Pulando upload.")
+        return False
+
     descricao = f"{clipe['titulo'][:90]} ({clipe['canal']}) #GTAVI #Clipes #FYP #{clipe['canal']}"
 
     try:
-        uploader = TikTokUploader(cookies=ARQUIVO_COOKIES_TIKTOK, headless=True)
-        resultado = uploader.upload_video(
-            filename=caminho_video,
-            description=descricao,
-            visibility="everyone"  # Mude para "self" se quiser postar como privado
-        )
-        print(f"Publicado no TikTok! Resultado: {resultado}")
-        return True
+        with sync_playwright() as p:
+            browser = p.chromium.launch(
+                headless=True,
+                args=["--disable-blink-features=AutomationControlled", "--no-sandbox"]
+            )
+            context = browser.new_context(
+                viewport={"width": 1280, "height": 800},
+                user_agent=(
+                    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/124.0.0.0 Safari/537.36"
+                )
+            )
+            context.add_cookies(cookies)
+            page = context.new_page()
+
+            print(f"Abrindo TikTok Studio para enviar [{clipe['canal']}]...")
+            page.goto("https://www.tiktok.com/tiktokstudio/upload", wait_until="domcontentloaded", timeout=60000)
+            page.wait_for_timeout(5000)
+
+            if "/login" in page.url:
+                raise RuntimeError("Sessão do TikTok expirada ou inválida (redirecionado para login).")
+
+            file_input = page.locator("input[type='file']").first
+            file_input.set_input_files(os.path.abspath(caminho_video))
+
+            # Aguarda o editor de legenda aparecer após o envio do ficheiro
+            editor = page.locator("[contenteditable='true']").first
+            editor.wait_for(state="visible", timeout=60000)
+            editor.click()
+            page.keyboard.press("Control+A")
+            page.keyboard.press("Backspace")
+            page.keyboard.type(descricao, delay=20)
+
+            # Aguarda o processamento inicial do vídeo antes de clicar em publicar
+            page.wait_for_timeout(12000)
+
+            botao_post = page.get_by_role("button", name="Post").or_(
+                page.get_by_role("button", name="Publicar")
+            ).last
+            botao_post.wait_for(state="visible", timeout=30000)
+            botao_post.click()
+
+            page.wait_for_timeout(8000)
+            print(f"Fluxo de publicação no TikTok enviado para {clipe['id']}.")
+            browser.close()
+            return True
     except Exception as e:
         print(f"Erro ao publicar no TikTok ({clipe['id']}): {e}")
         return False
