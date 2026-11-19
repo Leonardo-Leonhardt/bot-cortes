@@ -9,7 +9,7 @@ from googleapiclient.http import MediaFileUpload
 # --- CONFIGURAÇÕES ---
 # Coloque o nome de usuário exato dos canais que você quer monitorar
 CANAIS_TWITCH = ["alanzoka"]
-CANAIS_KICK = ["DavyJones", "Coringa"]
+CANAIS_KICK = ["davyjones", "coringa"]
 
 MINIMO_VIEWS = 500
 MAX_CLIPES_POR_HORA = 2  # Limita para economizar seus minutos grátis do GitHub
