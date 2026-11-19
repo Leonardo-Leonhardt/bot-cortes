@@ -42,3 +42,15 @@ jobs:
           git add historico.txt
           git commit -m "Atualiza histórico de clipes" || exit 0
           git push
+
+
+      - name: Criar cookies.txt do TikTok
+        env:
+          TIKTOK_COOKIES: ${{ secrets.TIKTOK_COOKIES }}
+        run: |
+          if [ -n "$TIKTOK_COOKIES" ]; then
+            echo "$TIKTOK_COOKIES" > cookies.txt
+          fi
+
+      - name: Executar bot
+        run: python main.py
