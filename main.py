@@ -209,7 +209,7 @@ def baixar_e_editar_clipe(clipe):
 
 
 # ==========================================
-# ENVIO PARA TELEGRAM (1 VÍDEO + 1 LEGENDA)
+# ENVIO PARA TELEGRAM (1 MENSAGEM POR VÍDEO)
 # ==========================================
 def enviar_telegram(caminho_video, clipe):
     bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
@@ -222,16 +222,20 @@ def enviar_telegram(caminho_video, clipe):
     canal = clipe["canal"]
     titulo_limpo = clipe["titulo"].strip()
 
-    # Se preferir só o título do TikTok, basta trocar essa linha por:
-    # legenda = f"TikTok: {titulo_limpo} | {canal} #cortes #clips #{canal}"
-    legenda = f"YouTube: {titulo_limpo[:75]} | {canal} #Shorts"
+    legenda_yt = f"{titulo_limpo[:75]} | {canal} #Shorts"
+    legenda_tt = f"{titulo_limpo} | {canal} #cortes #clips #{canal} #gaming #viral"
+
+    caption = (
+        f"YouTube: {legenda_yt}\n"
+        f"TikTok: {legenda_tt}"
+    )[:1024]
 
     with open(caminho_video, "rb") as f_video:
         resp_video = requests.post(
             f"https://api.telegram.org/bot{bot_token}/sendVideo",
             data={
                 "chat_id": chat_id,
-                "caption": legenda[:1024],
+                "caption": caption,
                 "supports_streaming": "true",
             },
             files={"video": f_video},
