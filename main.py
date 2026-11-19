@@ -212,6 +212,20 @@ def baixar_e_editar_clipe(clipe):
 
 
 # ==========================================
+# MONTAGEM DE TÍTULOS E LEGENDAS
+# ==========================================
+def montar_textos_clipe(clipe):
+    canal = clipe["canal"]
+    titulo_limpo = clipe["titulo"].strip()
+
+    titulo_yt = f"{titulo_limpo[:75]} | {canal} #Shorts"
+    desc_yt = f"{titulo_limpo} - Clipe de {canal}\n\n#Shorts #Clips #{canal} #Gaming"
+    legenda_tiktok = f"{titulo_limpo} | {canal} #cortes #clips #{canal} #gaming #viral"
+
+    return titulo_yt, desc_yt, legenda_tiktok
+
+
+# ==========================================
 # UPLOAD YOUTUBE SHORTS
 # ==========================================
 def postar_youtube_shorts(caminho_video, clipe):
@@ -232,12 +246,12 @@ def postar_youtube_shorts(caminho_video, clipe):
     )
 
     youtube = build("youtube", "v3", credentials=creds)
-    titulo_short = f"{clipe['titulo'][:75]} | {clipe['canal']} #Shorts"
+    titulo_short, desc_yt, _ = montar_textos_clipe(clipe)
 
     body = {
         "snippet": {
             "title": titulo_short,
-            "description": f"Clipe de {clipe['canal']}.\n\n#Shorts #Clips #{clipe['canal']}",
+            "description": desc_yt,
             "tags": ["Shorts", "Clips", clipe["canal"], "Gaming"],
             "categoryId": "20",
         },
@@ -343,6 +357,66 @@ def postar_rascunho_tiktok(caminho_video):
 
 
 # ==========================================
+# ENVIO PARA TELEGRAM (VÍDEO + LEGENDAS)
+# ==========================================
+def enviar_telegram(caminho_video, clipe):
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID")
+
+    if not bot_token or not chat_id:
+        log("Telegram: Secrets não configurados, pulando envio.")
+        return False
+
+    titulo_yt, desc_yt, legenda_tiktok = montar_textos_clipe(clipe)
+
+    legenda_video = (
+        f"YouTube: {titulo_yt}\n"
+        f"Descrição YT: {desc_yt}\n"
+        f"TikTok: {legenda_tiktok}"
+    )[:1024]
+
+    with open(caminho_video, "rb") as f_video:
+        resp_video = requests.post(
+            f"https://api.telegram.org/bot{bot_token}/sendVideo",
+            data={
+                "chat_id": chat_id,
+                "caption": legenda_video,
+                "supports_streaming": "true",
+            },
+            files={"video": f_video},
+            timeout=180,
+        )
+
+    if resp_video.status_code != 200:
+        log(f"Erro ao enviar vídeo no Telegram: {resp_video.status_code} - {resp_video.text}")
+        return False
+
+    # Mensagem extra de texto facilita copiar no PC ou celular sem abrir o player de vídeo
+    mensagem_copiar = (
+        f"Canal: {clipe['canal']} ({clipe['views']} views)\n\n"
+        f"YouTube: {titulo_yt}\n"
+        f"Descrição YT: {desc_yt}\n\n"
+        f"TikTok: {legenda_tiktok}"
+    )
+
+    resp_msg = requests.post(
+        f"https://api.telegram.org/bot{bot_token}/sendMessage",
+        data={
+            "chat_id": chat_id,
+            "text": mensagem_copiar,
+        },
+        timeout=30,
+    )
+
+    if resp_msg.status_code == 200:
+        log("Enviado para o Telegram (vídeo com legenda + texto para copiar)!")
+        return True
+
+    log(f"Aviso ao enviar mensagem no Telegram: {resp_msg.status_code} - {resp_msg.text}")
+    return True
+
+
+# ==========================================
 # FLUXO PRINCIPAL
 # ==========================================
 def main():
@@ -365,6 +439,7 @@ def main():
         caminho_video = None
         yt_ok = False
         tt_ok = False
+        tg_ok = False
         try:
             caminho_video = baixar_e_editar_clipe(clipe)
 
@@ -378,7 +453,12 @@ def main():
             except Exception as e_tt:
                 log(f"Aviso TikTok em {clipe['id']}: {e_tt}")
 
-            if yt_ok or tt_ok:
+            try:
+                tg_ok = enviar_telegram(caminho_video, clipe)
+            except Exception as e_tg:
+                log(f"Aviso Telegram em {clipe['id']}: {e_tg}")
+
+            if yt_ok or tt_ok or tg_ok:
                 salvar_no_historico(clipe["id"])
         except Exception as e:
             log(f"Falha ao baixar/editar {clipe['id']}: {e}")
