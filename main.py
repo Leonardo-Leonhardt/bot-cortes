@@ -1,4 +1,5 @@
 import os
+import random
 import subprocess
 from datetime import datetime, timedelta, timezone
 import requests
@@ -12,6 +13,14 @@ CANAIS_KICK = ["gabepeixe", "bistecone", "brabox", "gaules", "loud_coringa"]
 MINIMO_VIEWS = 100
 MAX_CLIPES_POR_HORA = 3
 ARQUIVO_HISTORICO = "historico.txt"
+
+FUNDOS_DISPONIVEIS = [
+    "fundos/fundo1.jpg",
+    "fundos/fundo2.jpg",
+    "fundos/fundo3.jpg",
+    "fundos/fundo4.jpg",
+    "fundos/fundo5.jpg",
+]
 
 
 def log(msg):
@@ -154,6 +163,35 @@ def buscar_clipes_kick(historico):
 
 
 # ==========================================
+# ESCOLHA DE IMAGEM DE FUNDO
+# ==========================================
+def escolher_fundo():
+    existentes = [caminho for caminho in FUNDOS_DISPONIVEIS if os.path.exists(caminho)]
+    if not existentes:
+        return None
+    return random.choice(existentes)
+
+
+# ==========================================
+# MONTAGEM DO FILTRO FFMPEG
+# ==========================================
+def montar_filtro_ffmpeg(tem_imagem_fundo):
+    if tem_imagem_fundo:
+        base_bg = (
+            "[1:v]scale=1080:1920:force_original_aspect_ratio=increase,"
+            "crop=1080:1920[bg];"
+        )
+    else:
+        base_bg = (
+            "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,"
+            "crop=1080:1920,boxblur=24:12,eq=brightness=-0.04:saturation=1.05[bg];"
+        )
+
+    base_fg = "[0:v]scale=1080:-2,unsharp=3:3:0.5:3:3:0.0[fg];"
+    return f"{base_bg}{base_fg}[bg][fg]overlay=(W-w)/2:(H-h)/2"
+
+
+# ==========================================
 # DOWNLOAD E EDIÇÃO VERTICAL (9:16)
 # ==========================================
 def baixar_e_editar_clipe(clipe):
@@ -172,34 +210,39 @@ def baixar_e_editar_clipe(clipe):
     ]
     subprocess.run(cmd_download, check=True)
 
-    filtro_ffmpeg = (
-        "[0:v]scale=1080:1920:force_original_aspect_ratio=increase,"
-        "crop=1080:1920,boxblur=24:12,eq=brightness=-0.04:saturation=1.05[bg];"
-        "[0:v]scale=1080:-2,unsharp=3:3:0.5:3:3:0.0[fg];"
-        "[bg][fg]overlay=(W-w)/2:(H-h)/2"
-    )
+    fundo_escolhido = escolher_fundo()
+    tem_fundo = fundo_escolhido is not None
+    if tem_fundo:
+        log(f"Usando fundo: {fundo_escolhido}")
+    else:
+        log("AVISO: Nenhuma imagem encontrada em fundos/. Usando fundo desfocado padrão.")
 
-    cmd_ffmpeg = [
-        "ffmpeg",
-        "-y",
-        "-i",
-        arquivo_bruto,
-        "-filter_complex",
-        filtro_ffmpeg,
-        "-c:v",
-        "libx264",
-        "-preset",
-        "medium",
-        "-crf",
-        "20",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "128k",
-        "-movflags",
-        "+faststart",
-        arquivo_final,
-    ]
+    filtro_ffmpeg = montar_filtro_ffmpeg(tem_fundo)
+
+    cmd_ffmpeg = ["ffmpeg", "-y", "-i", arquivo_bruto]
+    if tem_fundo:
+        cmd_ffmpeg.extend(["-loop", "1", "-i", fundo_escolhido])
+
+    cmd_ffmpeg.extend(
+        [
+            "-filter_complex",
+            filtro_ffmpeg,
+            "-c:v",
+            "libx264",
+            "-preset",
+            "medium",
+            "-crf",
+            "20",
+            "-c:a",
+            "aac",
+            "-b:a",
+            "128k",
+            "-movflags",
+            "+faststart",
+            "-shortest",
+            arquivo_final,
+        ]
+    )
     subprocess.run(cmd_ffmpeg, check=True)
 
     if os.path.exists(arquivo_bruto):
