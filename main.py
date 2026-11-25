@@ -7,11 +7,11 @@ import requests
 # ==========================================
 # CONFIGURAÇÕES GERAIS
 # ==========================================
-CANAIS_TWITCH = ["alanzoka", "gaules", "loud_coringa", "paulinholol", "mount", "f0rsakenwow", "calango"]
-CANAIS_KICK = ["gabepeixe", "bistecone", "brabox", "gaules", "loud_coringa"]
+CANAIS_TWITCH = ["alanzoka", "gaules", "paulinholol", "mount", "f0rsakenwow", "calango", "cellbit", "coreano","oldmanspacca","galaxyyk","nuuhfps","blackoutz","forever","xarola_","fer","brnwowzk1","thedarkness","skipnho","smzinho",]
+CANAIS_KICK = ["gabepeixe", "bistecone", "brabox", "gaules", "loud_coringa", "tck10","piuzinho","baianotv","minerva"]
 
 MINIMO_VIEWS = 100
-MAX_CLIPES_POR_HORA = 3
+MAX_CLIPES_POR_HORA = 4
 ARQUIVO_HISTORICO = "historico.txt"
 
 FUNDOS_DISPONIVEIS = [
@@ -109,6 +109,7 @@ def buscar_clipes_twitch(historico):
                 clipes.append(
                     {
                         "id": cid,
+                        "plataforma": "twitch",
                         "titulo": clip["title"],
                         "url": clip["url"],
                         "canal": canal,
@@ -150,6 +151,7 @@ def buscar_clipes_kick(historico):
                     clipes.append(
                         {
                             "id": cid,
+                            "plataforma": "kick",
                             "titulo": clip.get("title", f"Clipe {canal}"),
                             "url": video_url,
                             "canal": canal,
@@ -160,6 +162,39 @@ def buscar_clipes_kick(historico):
             log(f"Erro ao buscar clipes na Kick [{canal}]: {e}")
 
     return clipes
+
+
+# ==========================================
+# SELEÇÃO EQUILIBRADA (TWITCH + KICK)
+# ==========================================
+def selecionar_clipes_equilibrados(clipes_twitch, clipes_kick, limite):
+    twitch_ordenados = sorted(clipes_twitch, key=lambda c: c["views"], reverse=True)
+    kick_ordenados = sorted(clipes_kick, key=lambda c: c["views"], reverse=True)
+
+    selecionados = []
+    idx_tw = 0
+    idx_kk = 0
+    turno_twitch = True
+
+    while len(selecionados) < limite and (idx_tw < len(twitch_ordenados) or idx_kk < len(kick_ordenados)):
+        if turno_twitch:
+            if idx_tw < len(twitch_ordenados):
+                selecionados.append(twitch_ordenados[idx_tw])
+                idx_tw += 1
+            elif idx_kk < len(kick_ordenados):
+                selecionados.append(kick_ordenados[idx_kk])
+                idx_kk += 1
+        else:
+            if idx_kk < len(kick_ordenados):
+                selecionados.append(kick_ordenados[idx_kk])
+                idx_kk += 1
+            elif idx_tw < len(twitch_ordenados):
+                selecionados.append(twitch_ordenados[idx_tw])
+                idx_tw += 1
+
+        turno_twitch = not turno_twitch
+
+    return selecionados
 
 
 # ==========================================
@@ -301,18 +336,19 @@ def main():
     historico = carregar_historico()
     log(f"Histórico carregado com {len(historico)} clipes.")
 
-    clipes = buscar_clipes_twitch(historico) + buscar_clipes_kick(historico)
-    log(f"Total de clipes novos elegíveis: {len(clipes)}")
+    clipes_twitch = buscar_clipes_twitch(historico)
+    clipes_kick = buscar_clipes_kick(historico)
+    log(f"Elegíveis -> Twitch: {len(clipes_twitch)} | Kick: {len(clipes_kick)}")
 
-    if not clipes:
+    selecionados = selecionar_clipes_equilibrados(clipes_twitch, clipes_kick, MAX_CLIPES_POR_HORA)
+    log(f"Total selecionados para processar: {len(selecionados)}")
+
+    if not selecionados:
         log("Nenhum clipe novo encontrado.")
         return
 
-    clipes.sort(key=lambda c: c["views"], reverse=True)
-    selecionados = clipes[:MAX_CLIPES_POR_HORA]
-
     for clipe in selecionados:
-        log(f"\nProcessando: [{clipe['canal']}] {clipe['titulo']} ({clipe['views']} views)")
+        log(f"\nProcessando: [{clipe['plataforma'].upper()} - {clipe['canal']}] {clipe['titulo']} ({clipe['views']} views)")
         caminho_video = None
         try:
             caminho_video = baixar_e_editar_clipe(clipe)
