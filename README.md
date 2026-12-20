@@ -1,89 +1,77 @@
-🎬 Bot de Cortes Automatizado (PortugaCl1ps)
+# 🎬 Bot de Cortes Automatizado (PortugaCl1ps)
 
-Pipeline automatizado em Python e GitHub Actions para capturar clipes de streams (Twitch / Kick), formatá-los automaticamente para o padrão vertical 9:16 (Shorts / Reels / TikTok) utilizando FFmpeg com imagens de fundo personalizadas e enviá-los diretamente via bot do Telegram.
+Pipeline em **Python** e **GitHub Actions** que busca clipes de streams da **Twitch** e da **Kick**, converte para o formato vertical **9:16** (Shorts / Reels / TikTok) com **FFmpeg** e envia o vídeo pronto por um **bot do Telegram**. Roda sozinho na nuvem, a cada hora, sem precisar deixar o computador ligado.
 
-✨ Funcionalidades
+## ✨ Funcionalidades
 
-Busca Automática de Clipes: Identifica novos clipes recentes de canais configurados.
+- **Busca automática de clipes:** consulta a API Helix da Twitch e a API da Kick para pegar os clipes das últimas 24h dos canais configurados, com filtro de visualizações mínimas.
+- **Seleção equilibrada:** ordena por visualizações e alterna entre Twitch e Kick até o limite de clipes por execução.
+- **Controle de duplicidade:** registra os clipes já enviados em `historico.txt` para não reenviar.
+- **Edição vertical (9:16):** baixa o clipe com `yt-dlp` e usa FFmpeg para montar o vídeo 1080x1920, com imagem de fundo sorteada da pasta `fundos/` (ou fundo desfocado do próprio vídeo, se não houver imagens).
+- **Envio via Telegram:** manda cada corte pronto para o chat configurado, já com sugestão de legenda para YouTube e TikTok.
+- **Execução na nuvem:** agendada de hora em hora (ou manual) pelo GitHub Actions, que também faz commit automático do `historico.txt`.
 
-Controle de Duplicidade: Mantém registro dos clipes já processados através do arquivo historico.txt para evitar reenvios.
+## 🛠️ Tecnologias
 
-Edição Vertical (9:16): Utiliza FFmpeg para adaptar o vídeo horizontal ao formato vertical, aplicando fundos personalizados da pasta fundos/.
+- Python 3.11 (`requests`)
+- FFmpeg e yt-dlp
+- GitHub Actions (agendamento com cron e GitHub Secrets)
+- Twitch Helix API, API da Kick e Telegram Bot API
 
-Envio via Telegram: Dispara o corte pronto diretamente para o chat/canal configurado via Telegram Bot API.
+## 📁 Estrutura
 
-Execução na Nuvem (CI/CD): Roda de forma agendada ou manual pelo GitHub Actions (.github/workflows/bot.yml), sem precisar deixar o computador ligado.
+```
+bot-cortes/
+├── .github/workflows/bot.yml   # Agendamento e execução no GitHub Actions
+├── fundos/                     # Imagens de fundo para o vídeo 9:16
+├── historico.txt               # IDs dos clipes já enviados
+├── main.py                     # Script principal
+└── requirements.txt            # Dependências Python
+```
 
-📁 Estrutura do Projeto
+## 🚀 Como executar
 
-bot-cortes-main/
-├── .github/
-│   └── workflows/
-│       └── bot.yml          # Workflow do GitHub Actions (agendamento e execução)
-├── fundos/
-│   ├── fundo1.jpg           # Imagens de fundo para composição do vídeo 9:16
-│   ├── fundo2.jpg
-│   ├── fundo3.jpg
-│   ├── fundo4.jpg
-│   └── fundo5.jpg
-├── historico.txt            # Registro de IDs/links dos clipes já enviados
-├── main.py                  # Script principal do bot
-└── requirements.txt         # Dependências Python do projeto
+### Pré-requisitos
 
-🛠️ Tecnologias Utilizadas
+- Python 3.9+
+- FFmpeg instalado e no PATH
+- Um bot do Telegram criado pelo @BotFather
+- Uma aplicação registrada no Twitch Developer Console
 
-Python 3
+### Instalação local
 
-FFmpeg (processamento e renderização de vídeo)
-
-GitHub Actions (automação e agendamento na nuvem)
-
-Telegram Bot API (entrega dos vídeos prontos)
-
-🚀 Como Configurar e Executar
-
-1. Pré-requisitos
-
-Python 3.9+ instalado
-
-FFmpeg instalado e adicionado ao PATH do sistema
-
-Um bot criado no Telegram (via @BotFather)
-
-2. Instalação Local
-
-Clone o repositório e instale as dependências:
-
-git clone https://github.com/SEU-USUARIO/bot-cortes.git
+```bash
+git clone https://github.com/Leonardo-Leonhardt/bot-cortes.git
 cd bot-cortes
 pip install -r requirements.txt
+```
 
-3. Variáveis de Ambiente / Secrets
+### Variáveis de ambiente / Secrets
 
-Configure suas credenciais (como variáveis de ambiente localmente ou em Settings > Secrets and variables > Actions no GitHub):
+Configure como variáveis de ambiente (local) ou em **Settings > Secrets and variables > Actions** (GitHub):
 
-TELEGRAM_TOKEN — Token do seu bot do Telegram
+| Variável | Descrição |
+|---|---|
+| `TWITCH_CLIENT_ID` | Client ID da aplicação na Twitch |
+| `TWITCH_CLIENT_SECRET` | Client Secret da aplicação na Twitch |
+| `TELEGRAM_BOT_TOKEN` | Token do bot do Telegram |
+| `TELEGRAM_CHAT_ID` | ID do chat ou canal que recebe os vídeos |
 
-TELEGRAM_CHAT_ID — ID do chat ou canal onde os vídeos serão enviados
+### Execução manual
 
-(Adicione aqui outras chaves/IDs usados no seu main.py, como TWITCH_CLIENT_ID e TWITCH_CLIENT_SECRET, caso utilize)
-
-4. Executando Manualmente
-
+```bash
 python main.py
+```
 
-⚙️ Automação com GitHub Actions
+## ⚙️ Automação com GitHub Actions
 
-O arquivo .github/workflows/bot.yml gerencia a execução automática do bot:
+O workflow `.github/workflows/bot.yml`:
 
-Instala o Python, as dependências de requirements.txt e o FFmpeg.
+1. Roda a cada hora (`cron: '45 * * * *'`) ou manualmente em **Actions > Run workflow**.
+2. Instala Python, FFmpeg e as dependências.
+3. Executa o `main.py` com as credenciais vindas dos Secrets.
+4. Faz commit do `historico.txt` atualizado.
 
-Executa main.py.
+## 📄 Licença
 
-Atualiza e faz commit automático do historico.txt no repositório para manter o registro de clipes já processados.
-
-Você também pode disparar o fluxo manualmente na aba Actions do repositório clicando em Run workflow.
-
-📄 Licença
-
-Este projeto é de uso pessoal e educacional. Sinta-se à vontade para estudar e adaptar conforme sua necessidade.
+Projeto de uso pessoal e educacional. Fique à vontade para estudar e adaptar.
