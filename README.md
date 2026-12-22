@@ -4,7 +4,7 @@ Pipeline em **Python** e **GitHub Actions** que busca clipes de streams da **Twi
 
 ## ✨ Funcionalidades
 
-- **Busca automática de clipes:** consulta a API Helix da Twitch e a API da Kick para pegar os clipes das últimas 24h dos canais configurados, com filtro de visualizações mínimas.
+- **Busca automática de clipes:** consulta a API Helix da Twitch e a API da Kick para pegar os clipes dos últimos 7 dias dos canais configurados, com filtro de visualizações mínimas.
 - **Seleção equilibrada:** ordena por visualizações e alterna entre Twitch e Kick até o limite de clipes por execução.
 - **Controle de duplicidade:** registra os clipes já enviados em `historico.txt` para não reenviar.
 - **Edição vertical (9:16):** baixa o clipe com `yt-dlp` e usa FFmpeg para montar o vídeo 1080x1920, com imagem de fundo sorteada da pasta `fundos/` (ou fundo desfocado do próprio vídeo, se não houver imagens).
