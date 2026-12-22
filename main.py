@@ -11,6 +11,7 @@ CANAIS_TWITCH = ["alanzoka", "gaules", "paulinholol", "mount", "f0rsakenwow", "c
 CANAIS_KICK = ["gabepeixe", "bistecone", "brabox", "gaules", "coringa", "tck10","piuzinho","baianotv","minerva","olkabone", "renatogarcia", "thiagosemt","tixinhadois","kipins", "elgatowin","jonvlogs","gordaons", "fontinnelerj"]
 
 MINIMO_VIEWS = 100
+MINIMO_VIEWS_KICK = 20
 MAX_CLIPES_POR_HORA = 4
 ARQUIVO_HISTORICO = "historico.txt"
 
@@ -147,7 +148,7 @@ def buscar_clipes_kick(historico):
                 cid = f"kick_{clip['id']}"
                 views = clip.get("views", 0)
                 video_url = clip.get("video_url") or clip.get("clip_url")
-                if cid not in historico and views >= MINIMO_VIEWS and video_url:
+                if cid not in historico and views >= MINIMO_VIEWS_KICK and video_url:
                     clipes.append(
                         {
                             "id": cid,
