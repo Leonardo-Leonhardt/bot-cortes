@@ -8,7 +8,7 @@ import requests
 # CONFIGURAÇÕES GERAIS
 # ==========================================
 CANAIS_TWITCH = ["alanzoka", "gaules", "paulinholol", "mount", "f0rsakenwow", "calango", "cellbit", "coreano","oldmanspacca","galaxyyk","nuuhfps","blackoutz","forever","xarola_","fer","brnwowzk1","thedarkness","skipnho","smzinho",]
-CANAIS_KICK = ["gabepeixe", "bistecone", "brabox", "gaules", "coringa", "tck10","piuzinho","baianotv","minerva","olkabone", "renatogarcia", "thiagosemt","tixinhadois","kipins",]
+CANAIS_KICK = ["gabepeixe", "bistecone", "brabox", "gaules", "coringa", "tck10","piuzinho","baianotv","minerva","olkabone", "renatogarcia", "thiagosemt","tixinhadois","kipins", "elgatowin","jonvlogs","gordaons",]
 
 MINIMO_VIEWS = 100
 MAX_CLIPES_POR_HORA = 4
