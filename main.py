@@ -76,7 +76,7 @@ def buscar_clipes_twitch(historico):
 
     headers = {"Client-ID": client_id, "Authorization": f"Bearer {token}"}
     clipes = []
-    inicio = (datetime.now(timezone.utc) - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    inicio = (datetime.now(timezone.utc) - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     for canal in CANAIS_TWITCH:
         user_resp = requests.get(
@@ -101,7 +101,7 @@ def buscar_clipes_twitch(historico):
         ).json()
 
         lista = clips_resp.get("data", [])
-        log(f"Twitch [{canal}]: {len(lista)} clipes encontrados nas últimas 24h.")
+        log(f"Twitch [{canal}]: {len(lista)} clipes encontrados nos últimos 7 dias.")
 
         for clip in lista:
             cid = f"twitch_{clip['id']}"
@@ -132,7 +132,7 @@ def buscar_clipes_kick(historico):
     for canal in CANAIS_KICK:
         try:
             resp = requests.get(
-                f"https://kick.com/api/v2/channels/{canal.lower()}/clips?cursor=0&sort=view&time=day",
+                f"https://kick.com/api/v2/channels/{canal.lower()}/clips?cursor=0&sort=view&time=week",
                 headers=headers,
                 timeout=30,
             )
