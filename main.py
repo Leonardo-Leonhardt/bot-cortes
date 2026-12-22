@@ -7,8 +7,8 @@ import requests
 # ==========================================
 # CONFIGURAÇÕES GERAIS
 # ==========================================
-CANAIS_TWITCH = ["alanzoka", "gaules", "paulinholol", "mount", "f0rsakenwow", "calango", "cellbit", "coreano","oldmanspacca","galaxyyk","nuuhfps","blackoutz","forever","xarola_","fer","brnwowzk1","thedarkness","skipnho","smzinho","casimito"]
-CANAIS_KICK = ["gabepeixe", "bistecone", "brabox", "gaules", "coringa", "tck10","piuzinho","baianotv","minerva","olkabone", "renatogarcia", "thiagosemt","tixinhadois","kipins", "elgatowin","jonvlogs","gordaons",]
+CANAIS_TWITCH = ["alanzoka", "gaules", "paulinholol", "mount", "f0rsakenwow", "calango", "cellbit", "coreano","oldmanspacca","galaxyyk","nuuhfps","blackoutz","forever","xarola_","fer","brnwowzk1","thedarkness","skipnho","smzinho","casimito", "tck10", "snopey", "rakin", "zigueira", "dona", "thimagroo", "bisteconee", "paulinholokobr", "suetam1v4", "yayahuz", "ricfazeres", "zorlakoka"]
+CANAIS_KICK = ["gabepeixe", "bistecone", "brabox", "gaules", "coringa", "tck10","piuzinho","baianotv","minerva","olkabone", "renatogarcia", "thiagosemt","tixinhadois","kipins", "elgatowin","jonvlogs","gordaons", "fontinnelerj"]
 
 MINIMO_VIEWS = 100
 MAX_CLIPES_POR_HORA = 4
